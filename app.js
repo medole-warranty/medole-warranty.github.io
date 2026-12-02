@@ -65,7 +65,7 @@ function blankReport(){return{key:uid(),no:'',source:'',direction:'',branch:CFG.
 function normalize(r){const b=blankReport();const o=Object.assign(b,r||{});o.meas=Object.assign(b.meas,(r&&r.meas)||{});
   o.photos=Array.isArray(o.photos)?o.photos.filter(p=>p&&typeof p.path==='string'):[];o.log=Array.isArray(o.log)?o.log:[];
   if(o.formPhoto&&typeof o.formPhoto.path!=='string')o.formPhoto=null;
-  if(!PRODUCTS.includes(o.product)){const map={'除濕機':'吊隱式除濕機','全熱交換機':'全熱交換器'};if(map[o.product])o.product=map[o.product];else{o.productOther=o.productOther||o.product||'';o.product=OTHER}}o.status=mapStatus(o.status);if(!HANDLING.includes(o.handling))o.handling=/更換|新品|新機/.test(o.handling)?'更換新設備':'修理';return o}
+  if(!PRODUCTS.includes(o.product)){const map={'除濕機':'吊隱式除濕機','全熱交換機':'全熱交換器'};if(map[o.product])o.product=map[o.product];else{o.productOther=o.productOther||o.product||'';o.product=OTHER}}o.status=mapStatus(o.status);if(!REQUESTS.includes(o.request))o.request='';if(!HANDLING.includes(o.handling))o.handling=/更換|新品|新機/.test(o.handling)?'更換新設備':'修理';return o}
 
 /* 判讀提示：一般除濕機檢修經驗，僅供參考 */
 function diagnose(m){const out=[];const aRH=num(m.ambRH),oRH=num(m.outRH),aT=num(m.ambT),pT=num(m.pipeT);
@@ -142,7 +142,7 @@ function issueBody(r){
   L.push(`| 故障情況 | ${md(r.fault)} | 處理方式 | ${md(r.handling)} |`);
   L.push(`| 技術員 | ${md(r.tech)} | | |`,'');
   L.push('### 檢修情況','',r.inspection?r.inspection.split('\n').map(x=>'> '+x).join('\n'):'—','');
-  L.push('### 申請總公司','',`**${r.request}**${r.urgency==='急件'?'（急件）':''}${r.parts?`　零件／新機：${r.parts}`:''}`,'');
+  L.push('### 申請總公司','',`**${r.request||'未選'}**${r.urgency==='急件'?'（急件）':''}${r.parts?`　零件／新機：${r.parts}`:''}`,'');
   if(r.hqNote)L.push('### 總公司回覆','',r.hqNote,'');
   if(r.formPhoto)L.push('### 服務單影本','',`<img src="${ghBlobURL(r.formPhoto.path)}" width="560">`,'');
   if(r.photos.length){L.push('### 現場照片','');r.photos.forEach((p,i)=>L.push(`**${pad(i+1)}｜${p.cat}**　${p.caption||''}`,'',`<img src="${ghBlobURL(p.path)}" width="420">`,''))}
@@ -374,11 +374,11 @@ function route(){if(!S.me)return renderLogin();const h=location.hash||'#list';
 /* 總覽上直接選來源／誰協助誰，不用進編輯頁 */
 function inlSel(r,field,list,empty){
   if(!S.canWrite)return `<span class="${field==='source'?'src':''}">${esc(r[field]||(field==='source'?empty:'—'))}</span>`;
-  return `<select class="inl inl-${field}${r[field]?'':' unset'}" data-inl="${field}" data-n="${r.number}" aria-label="${field==='source'?'維修單從何來':'誰協助誰'}"><option value=""${r[field]?'':' selected'}>${esc(empty)}</option>${list.map(o=>`<option${o===r[field]?' selected':''}>${esc(o)}</option>`).join('')}</select>`}
+  return `<select class="inl inl-${field}${r[field]?'':' unset'}" data-inl="${field}" data-n="${r.number}" aria-label="${{source:'維修單從何來',direction:'誰協助誰',request:'申請事項'}[field]}"><option value=""${r[field]?'':' selected'}>${esc(empty)}</option>${list.map(o=>`<option${o===r[field]?' selected':''}>${esc(o)}</option>`).join('')}</select>`}
 async function quickUpdate(n,field,val,el){if(el)el.disabled=true;
   try{const cur=fromIssue(await gh(`${REPO}/issues/${n}`));if(!cur)throw new Error('資料讀取失敗');
     const now=new Date().toISOString();cur[field]=val;cur.updatedAt=now;cur.log=cur.log.slice(-40);
-    cur.log.push({t:now,by:S.me.login,s:cur.status,n:`${field==='source'?'維修單來源':'誰協助誰'}改為「${val||'未填'}」`});
+    cur.log.push({t:now,by:S.me.login,s:cur.status,n:`${{source:'維修單來源',direction:'誰協助誰',request:'申請事項'}[field]}改為「${val||'未填'}」`});
     const obj=clone(cur);['number','url','issueUser'].forEach(k=>delete obj[k]);
     const is=await gh(`${REPO}/issues/${n}`,{method:'PATCH',body:{title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj)}});
     const nr=fromIssue(is);const i=S.reports.findIndex(x=>x.number===n);if(i>=0)S.reports[i]=nr;toast('已更新');if(S.view==='list')renderList()}
@@ -401,7 +401,7 @@ function renderList(){
       <div class="cell c-cu">${esc(partyLabel(r)||'（未填客戶）')}${r.address?`<span class="sub">${esc(r.address)}</span>`:''}</div>
       <div class="cell c-mo"><span>${esc(productLabel(r))}</span> <span class="mono">${esc(r.model)}</span><span class="sub mono">${esc(r.serial)}</span></div>
       <div class="cell c-fa">${esc(r.fault)}</div>
-      <div class="cell c-rq">${esc(r.request)}${r.urgency==='急件'?' <span class="pill urg">急件</span>':''}</div>
+      <div class="cell c-rq">${inlSel(r,'request',REQUESTS,'點選申請事項')}${r.urgency==='急件'?' <span class="pill urg">急件</span>':''}</div>
       <div class="cell c-dt mono">${roc(r.regDate)}</div>
       <div class="cell c-st"><span class="pill s-${esc(r.status)}">${esc(r.status)}</span><span class="sub">${rocDT(r.updatedAt)}</span></div></div>`}).join('')
     :`<div class="empty"><p>${S.reports.length?'沒有符合條件的案件。':'還沒有回報案件。上傳服務單和現場照片，就能產生給總公司的回報單。'}</p>${S.canWrite&&!S.reports.length?'<a class="btn pri" href="#new">＋ 新增第一筆回報</a>':''}</div>`}
@@ -557,7 +557,7 @@ function pages(r){const ph=r.photos;
     </tbody></table>
     <h3>檢修情況</h3><p class="insp">${esc(r.inspection||'（未填寫）')}</p>
     <h3>申請總公司</h3>
-    <div class="reqbox"><b>${esc(r.request)}</b>${r.urgency==='急件'?'<span class="urg">急件</span>':''}${r.parts?`<span>零件／新機：${esc(r.parts)}</span>`:''}</div>
+    <div class="reqbox"><b>${esc(r.request||'（未選申請事項）')}</b>${r.urgency==='急件'?'<span class="urg">急件</span>':''}${r.parts?`<span>零件／新機：${esc(r.parts)}</span>`:''}</div>
     ${r.hqNote?`<h3>總公司回覆</h3><div class="hqbox">${esc(r.hqNote)}</div>`:''}
     <div class="pg-meta">技術員：${esc(r.tech||'—')}　填報人：${esc(r.createdBy||'—')}　附件：服務單 ${r.formPhoto?1:0} 張、現場照片 ${ph.length} 張</div>
     ${foot()}</div>`];
@@ -633,7 +633,7 @@ function summary(r){
     `施工廠商／客戶：${partyLabel(r)||'—'}${r.address?'（'+r.address+'）':''}`,
     `產品：${productLabel(r)}${r.model||r.serial?`｜機型／機號：${r.model||'—'}／${r.serial||'—'}`:''}`,
     `故障：${r.fault}｜處理：${r.handling}`,
-    r.inspection?`檢修：${r.inspection.replace(/\n+/g,'；')}`:'',`申請：${r.request}${r.urgency==='急件'?'（急件）':''}${r.parts?'－'+r.parts:''}`,
+    r.inspection?`檢修：${r.inspection.replace(/\n+/g,'；')}`:'',`申請：${r.request||'未選'}${r.urgency==='急件'?'（急件）':''}${r.parts?'－'+r.parts:''}`,
     `附件：服務單 ${r.formPhoto?1:0} 張、現場照片 ${r.photos.length} 張`,`狀態：${r.status}`,`連結：${location.href.split('#')[0]}#r-${r.number}`].filter(Boolean).join('\n')}
 async function copySummary(r){const t=summary(r);
   try{await navigator.clipboard.writeText(t);toast('已複製，可直接貼到 LINE 或 Email')}
