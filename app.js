@@ -6,11 +6,15 @@ const REPO = `/repos/${CFG.owner}/${CFG.repo}`;
 const TOKEN_KEY = 'wr_token';
 
 /* ---------- constants ---------- */
-const STATUSES = ['草稿', '已送出', '總公司已收件', '需補件', '已核准', '已結案'];
-const STATUS_COLORS = {'草稿':'cfd3dc','已送出':'2342a0','總公司已收件':'5b7bd5','需補件':'e0a030','已核准':'1d7a4c','已結案':'6e7681'};
+const STATUSES = ['草稿', '已送出', '待追蹤', '結案'];
+const OLD_STATUS = {'總公司已收件':'待追蹤','需補件':'待追蹤','已核准':'待追蹤','已結案':'結案'};
+const mapStatus = s => STATUSES.includes(s) ? s : (OLD_STATUS[s] || '已送出');
+const STATUS_COLORS = {'草稿':'cfd3dc','已送出':'2342a0','待追蹤':'e0a030','結案':'6e7681'};
 const CATS = ['機體銘牌／機號','出風溫濕度量測','運轉電流量測','控制面板顯示','管溫量測','濾網','配線','安裝現況','故障部位','故障零件','其他'];
-const HANDLING = ['修理', '新品', '重修', '更換新設備', '其他'];
-const REQUESTS = ['申請更換新機', '申請零件', '申請技術支援', '回報備查'];
+const HANDLING = ['修理', '更換新設備'];
+const SOURCES = ['北部維修', '電話', '官方LINE', '廠商維修'];
+const DIRECTIONS = ['台中 → 台北', '台北 → 台中'];
+const REQUESTS = ['申請保固', '保外維修', '協助處理'];
 const WARRANTY = ['保內', '保外', '待確認'];
 const OTHER = '其他零配件／其他';
 const PRODUCTS = ['吊隱式除濕機', '新風除濕機', '全熱交換器', '空氣清淨機', '渦流風扇', '動力分配箱', OTHER];
@@ -23,6 +27,9 @@ const PROFILES = {
   panel:   {meas:['voltage','current'], photos:['機體銘牌／機號','配線','安裝現況','故障部位']},
   part:    {meas:[], photos:['故障零件','安裝現況']}};
 function profileOf(r){return PROFILES[{'吊隱式除濕機':'dehum','新風除濕機':'dehum','全熱交換器':'erv','空氣清淨機':'purifier','渦流風扇':'fan','動力分配箱':'panel'}[r.product]||'part']}
+function partyLabel(r){return [r.contractor,r.customer].map(x=>String(x||'').trim()).filter(Boolean).join('－')}
+const wClass=w=>w==='保內'?'w-in':w==='保外'?'w-out':'w-na';
+function wPill(w){return `<span class="pill ${wClass(w)}">${esc(w||'待確認')}</span>`}
 function productLabel(r){return r.product===OTHER?(r.productOther||'其他零配件'):r.product}
 function diag(r){return profileOf(r).diag?diagnose(r.meas):[]}
 function measList(r){return MEAS.filter(m=>profileOf(r).meas.includes(m.k))}
@@ -49,16 +56,16 @@ function num(v){if(v===''||v==null)return null;const n=Number(v);return Number.i
 function toast(msg,kind){const t=document.createElement('div');t.className='t'+(kind?' '+kind:'');t.textContent=msg;$('#toast').append(t);setTimeout(()=>t.remove(),kind==='bad'?6000:3200)}
 function saveFile(blob,filename){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 
-function blankReport(){return{key:uid(),no:'',branch:CFG.branchName||'米多力中部分公司',customer:'',contact:'',phone:'',address:'',
+function blankReport(){return{key:uid(),no:'',source:'',direction:'',branch:CFG.branchName||'米多力中部分公司',contractor:'',customer:'',contact:'',phone:'',address:'',
   regDate:today(),serviceDate:today(),product:'吊隱式除濕機',productOther:'',model:'',serial:'',installDate:'',purchaseDate:'',warrantyCard:'',
   warranty:'保內',fault:'',handling:'修理',agreement:'',
   meas:{ambT:'',ambRH:'',outT:'',outRH:'',current:'',pipeT:'',voltage:'',runtime:'',compOn:true},
-  inspection:'',request:'申請更換新機',parts:'',urgency:'一般',tech:'',
+  inspection:'',request:'申請保固',parts:'',urgency:'一般',tech:'',
   formPhoto:null,photos:[],status:'草稿',log:[],hqNote:'',createdBy:'',createdAt:'',updatedAt:''}}
 function normalize(r){const b=blankReport();const o=Object.assign(b,r||{});o.meas=Object.assign(b.meas,(r&&r.meas)||{});
   o.photos=Array.isArray(o.photos)?o.photos.filter(p=>p&&typeof p.path==='string'):[];o.log=Array.isArray(o.log)?o.log:[];
   if(o.formPhoto&&typeof o.formPhoto.path!=='string')o.formPhoto=null;
-  if(!PRODUCTS.includes(o.product)){const map={'除濕機':'吊隱式除濕機','全熱交換機':'全熱交換器'};if(map[o.product])o.product=map[o.product];else{o.productOther=o.productOther||o.product||'';o.product=OTHER}}if(!STATUSES.includes(o.status))o.status='已送出';return o}
+  if(!PRODUCTS.includes(o.product)){const map={'除濕機':'吊隱式除濕機','全熱交換機':'全熱交換器'};if(map[o.product])o.product=map[o.product];else{o.productOther=o.productOther||o.product||'';o.product=OTHER}}o.status=mapStatus(o.status);if(!HANDLING.includes(o.handling))o.handling=/更換|新品|新機/.test(o.handling)?'更換新設備':'修理';return o}
 
 /* 判讀提示：一般除濕機檢修經驗，僅供參考 */
 function diagnose(m){const out=[];const aRH=num(m.ambRH),oRH=num(m.outRH),aT=num(m.ambT),pT=num(m.pipeT);
@@ -122,21 +129,18 @@ async function ensurePhotos(r){await Promise.all([r.formPhoto,...r.photos].filte
 
 /* ---------- issue <-> report ---------- */
 const DATA_RE=/<!-- WARRANTY-DATA\n([\s\S]*?)\n-->/;
-function issueTitle(r){return `[${r.no||'未編號'}] ${r.customer||'未填客戶'}｜${r.model||''} ${r.serial||''}｜${r.fault||''}`.trim()}
+function issueTitle(r){return `[${r.source||'來源未填'}${r.direction?'・'+r.direction:''}] ${partyLabel(r)||'未填客戶'}｜${r.warranty}｜${r.model||''} ${r.serial||''}｜${r.fault||''}`.trim()}
 function md(v){return String(v??'').replace(/\|/g,'\\|').replace(/\n/g,'<br>')||'—'}
-function issueBody(r){const m=r.meas;const dx=diag(r);const ml=measList(r).filter(x=>m[x.k]);
+function issueBody(r){
   const json=JSON.stringify(r,(k,v)=>k==='preview'||k==='uploading'?undefined:v).replace(/--/g,'-\\u002d');
   const L=[];
-  L.push(`## 保固維修回報｜服務單 ${r.no||'—'}`,'',`**狀態：${r.status}**　${r.warranty}${r.urgency==='急件'?'　🔴 急件':''}`,'');
+  L.push(`## 保固維修回報｜${partyLabel(r)||'未填客戶'}`,'',`**狀態：${r.status}**　${r.warranty==='保外'?'🔴 保外':r.warranty==='保內'?'🔵 保內':r.warranty}${r.urgency==='急件'?'　⚠️ 急件':''}`,'',`維修單來源：${r.source||'—'}　誰協助誰：${r.direction||'—'}`,'');
   L.push('| 項目 | 內容 | 項目 | 內容 |','|---|---|---|---|');
-  L.push(`| 客戶／案場 | ${md(r.customer)} | 聯絡人／電話 | ${md([r.contact,r.phone].filter(Boolean).join(' '))} |`);
+  L.push(`| 施工廠商／客戶 | ${md(partyLabel(r))} | 聯絡人／電話 | ${md([r.contact,r.phone].filter(Boolean).join(' '))} |`);
   L.push(`| 地址 | ${md(r.address)} | 登記／服務日 | ${roc(r.regDate)||'—'}／${roc(r.serviceDate)||'—'} |`);
   L.push(`| 產品／機型 | ${md(productLabel(r)+' '+r.model)} | 機號 | ${md(r.serial)} |`);
-  L.push(`| 安裝年月 | ${roc(r.installDate)||'—'} | 購買年月／保卡 | ${md([roc(r.purchaseDate),r.warrantyCard].filter(Boolean).join(' '))} |`);
   L.push(`| 故障情況 | ${md(r.fault)} | 處理方式 | ${md(r.handling)} |`);
-  L.push(`| 和客戶約定 | ${md(r.agreement)} | 技術員 | ${md(r.tech)} |`,'');
-  if(ml.length)L.push(`### 現場量測${profileOf(r).comp&&m.compOn?'（壓縮機運轉中）':''}`,'',`| ${ml.map(x=>x.l).join(' | ')} |`,`|${ml.map(()=>'---').join('|')}|`,`| ${ml.map(x=>`${m[x.k]} ${x.u}`).join(' | ')} |`,'');
-  if(dx.length){L.push('### 判讀（系統提示，僅供參考）','',...dx.map(d=>`- ${d.lv==='bad'?'⚠️':'✅'} ${d.t}`),'')}
+  L.push(`| 技術員 | ${md(r.tech)} | | |`,'');
   L.push('### 檢修情況','',r.inspection?r.inspection.split('\n').map(x=>'> '+x).join('\n'):'—','');
   L.push('### 申請總公司','',`**${r.request}**${r.urgency==='急件'?'（急件）':''}${r.parts?`　零件／新機：${r.parts}`:''}`,'');
   if(r.hqNote)L.push('### 總公司回覆','',r.hqNote,'');
@@ -148,7 +152,7 @@ function fromIssue(is){const mm=(is.body||'').match(DATA_RE);if(!mm)return null;
   let d;try{d=JSON.parse(mm[1])}catch(e){return null}
   const r=normalize(d);r.number=is.number;r.url=is.html_url;r.issueUser=is.user&&is.user.login;
   const lab=(is.labels||[]).map(l=>typeof l==='string'?l:l.name).find(n=>n&&n.startsWith('狀態:'));
-  if(lab&&STATUSES.includes(lab.slice(3)))r.status=lab.slice(3);else if(is.state==='closed')r.status='已結案';
+  if(lab&&(STATUSES.includes(lab.slice(3))||OLD_STATUS[lab.slice(3)]))r.status=mapStatus(lab.slice(3));else if(is.state==='closed')r.status='結案';
   r.updatedAt=r.updatedAt||is.updated_at;r.createdAt=r.createdAt||is.created_at;r.createdBy=r.createdBy||r.issueUser;
   return r}
 function labelsFor(r){return [CFG.label,'狀態:'+r.status,...(r.urgency==='急件'?['急件']:[])]}
@@ -188,7 +192,7 @@ const AI_PROMPT=`這是一張「貫捷科技服務單」（米多力 MEDOLE 產�
 "model":"機型","serial":"機號","warrantyCard":"保卡號碼",
 "purchaseDate":"購買日期，西元 YYYY-MM",
 "fault":"故障情況",
-"handling":"處理欄打勾的項目：修理、新品 或 重修；都沒勾填空",
+"handling":"處理方式：服務單處理欄勾修理或重修填「修理」；勾新品，或和客戶約定事項／檢修情況寫更換新機、換新設備，填「更換新設備」；看不出來填空",
 "agreement":"和客戶約定事項",
 "inspection":"檢修情況全文，保留換行",
 "ambT":"環境溫度數字","ambRH":"環境濕度數字","outT":"出風溫度數字","outRH":"出風濕度數字",
@@ -241,7 +245,8 @@ async function geminiJSON(prompt,blobs,side,onStatus,ctl){ctl=ctl||{};const key=
 /* 把辨識結果填進草稿；auto=true 時不覆蓋使用者已經改過的欄位 */
 function applyAI(r,j,auto){const filled=[];const can=k=>!auto||!(r._touched&&r._touched[k]);
   const put=(k,v)=>{if(v==null)return;v=String(v).trim();if(!v||!can(k))return;r[k]=v;filled.push(k)};
-  ['no','customer','phone','address','model','serial','warrantyCard','fault','agreement','inspection'].forEach(k=>put(k,j[k]));
+  ['no','customer','phone','address','model','serial','fault','inspection'].forEach(k=>put(k,j[k]));
+  if(!HANDLING.includes(j.handling)&&/更換|新品|新機|新設備/.test(String(j.handling||'')+String(j.agreement||'')))j.handling='更換新設備';
   if(/^\d{4}-\d{2}-\d{2}$/.test(j.regDate||''))put('regDate',j.regDate);
   if(/^\d{4}-\d{2}-\d{2}$/.test(j.serviceDate||''))put('serviceDate',j.serviceDate);
   if(/^\d{4}-\d{2}$/.test(j.purchaseDate||''))put('purchaseDate',j.purchaseDate);
@@ -250,8 +255,7 @@ function applyAI(r,j,auto){const filled=[];const can=k=>!auto||!(r._touched&&r._
   if(can('product')&&(cat||txt)){let p=PRODUCTS.find(x=>x!==OTHER&&(x===cat||(txt&&txt.includes(x))));
     if(!p&&/除濕/.test(txt+cat))p='吊隱式除濕機';
     if(p){r.product=p;filled.push('product')}else{r.product=OTHER;r.productOther=txt||cat;filled.push('product','productOther')}}
-  ['ambT','ambRH','outT','outRH','current','pipeT','voltage'].forEach(k=>{const v=num(j[k]);if(v!=null&&can('m-'+k)){r.meas[k]=String(v);filled.push('m-'+k)}});
-  if(typeof j.compOn==='boolean'&&can('m-compOn'))r.meas.compOn=j.compOn;
+  /* 現場量測欄位已取消，不再填入 */
   return filled}
 async function runAI(blob,auto){const draft=S.draft;if(!draft||!aiReady())return;
   const setMsg=(t,bad)=>{draft._aiMsg=t;draft._aiBad=!!bad;const o=$('#ai-out');if(o&&S.draft===draft){o.textContent=t;o.className='ai-out'+(bad?' bad':'')}};
@@ -370,23 +374,23 @@ function route(){if(!S.me)return renderLogin();const h=location.hash||'#list';
 function renderList(){
   const counts={};STATUSES.forEach(s=>counts[s]=0);S.reports.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
   const q=S.q.trim().toLowerCase();
-  const rows=S.reports.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.no,r.customer,r.model,r.serial,r.fault,r.address].join(' ').toLowerCase().includes(q)));
+  const rows=S.reports.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.source,r.direction,r.contractor,r.customer,r.warranty,r.model,r.serial,r.fault,r.address,productLabel(r)].join(' ').toLowerCase().includes(q)));
   const chip=(k,n)=>`<button class="chip${S.filter===k?' on':''}" data-filter="${esc(k)}"><b>${n}</b><span>${esc(k)}</span></button>`;
   $('#app').innerHTML=`${S.note?`<div class="note">${esc(S.note)}</div>`:''}
   <div class="list-head"><h2>案件總覽</h2>
-    <input class="search" id="q" type="search" placeholder="搜尋單號、客戶、機型、機號…" value="${esc(S.q)}">
+    <input class="search" id="q" type="search" placeholder="搜尋廠商、客戶、機型、機號、保內／保外…" value="${esc(S.q)}">
     <button class="btn" id="reload">重新整理</button><button class="btn" id="csv">匯出 CSV</button></div>
   <div class="chips">${chip('全部',S.reports.length)}${STATUSES.map(s=>chip(s,counts[s])).join('')}</div>
   <div class="table">
-    ${rows.length?`<div class="row hd"><div>服務單號</div><div>登記日</div><div>客戶／案場</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>照片</div><div>狀態</div></div>`+rows.map(r=>{
+    ${rows.length?`<div class="row hd"><div>來源／保固</div><div>誰協助誰</div><div>施工廠商／客戶</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>登記日</div><div>狀態</div></div>`+rows.map(r=>{
       return `<div class="row" data-open="${r.number}" tabindex="0">
-      <div class="cell c-no"><span class="no">${esc(r.no||'—')}</span><span class="sub">${esc(r.warranty)}</span></div>
-      <div class="cell c-dt mono">${roc(r.regDate)}</div>
-      <div class="cell c-cu">${esc(r.customer||'（未填客戶）')}${r.address?`<span class="sub">${esc(r.address)}</span>`:''}</div>
+      <div class="cell c-no"><span class="src">${esc(r.source||'來源未填')}</span>${wPill(r.warranty)}</div>
+      <div class="cell c-dir">${esc(r.direction||'—')}</div>
+      <div class="cell c-cu">${esc(partyLabel(r)||'（未填客戶）')}${r.address?`<span class="sub">${esc(r.address)}</span>`:''}</div>
       <div class="cell c-mo"><span>${esc(productLabel(r))}</span> <span class="mono">${esc(r.model)}</span><span class="sub mono">${esc(r.serial)}</span></div>
       <div class="cell c-fa">${esc(r.fault)}</div>
-      <div class="cell c-rq">${esc(r.request)}${r.urgency==='急件'?' <span class="pill s-需補件">急件</span>':''}</div>
-      <div class="cell c-ph">${r.photos.length} 張</div>
+      <div class="cell c-rq">${esc(r.request)}${r.urgency==='急件'?' <span class="pill urg">急件</span>':''}</div>
+      <div class="cell c-dt mono">${roc(r.regDate)}</div>
       <div class="cell c-st"><span class="pill s-${esc(r.status)}">${esc(r.status)}</span><span class="sub">${rocDT(r.updatedAt)}</span></div></div>`}).join('')
     :`<div class="empty"><p>${S.reports.length?'沒有符合條件的案件。':'還沒有回報案件。上傳服務單和現場照片，就能產生給總公司的回報單。'}</p>${S.canWrite&&!S.reports.length?'<a class="btn pri" href="#new">＋ 新增第一筆回報</a>':''}</div>`}
   </div>`;
@@ -411,31 +415,29 @@ function renderForm(){const r=S.draft;const isNew=S.editingNo===null;
         ${aiReady()?`<div class="ai-row"><button class="btn sm" id="ai-run" type="button"${r.formPhoto||r._aiBusy?'':' disabled'}>${r._aiBusy?'停止重試':'重新辨識'}</button><span class="ai-out${r._aiBad?' bad':''}" id="ai-out">${esc(r._aiMsg||'上傳服務單後，AI 會自動讀出產品、機型、機號、故障情況等並填入。')}</span></div>`
           :`<div class="ai-out" id="ai-out">還沒設定 AI 辨識，請管理者到右上角「設定」貼上 Gemini 金鑰。</div>`}</div></div></div>
   <div class="card"><h2><span class="n">02</span>基本資料<small>與服務單相同欄位</small></h2><div class="grid">
-    ${F('服務單號','no',{mono:true,ph:'例：003518'})}${F('登記日期','regDate',{type:'date'})}${F('服務日期','serviceDate',{type:'date'})}${F('技術員','tech',{ph:'姓名'})}
-    ${F('客戶／案場','customer',{cls:'w2',ph:'例：中與'})}${F('聯絡人','contact')}${F('電話','phone',{type:'tel'})}
+    <div class="fld w2"><label>維修單從何來</label>${seg('source',SOURCES,r.source)}</div>
+    <div class="fld w2"><label>誰協助誰</label>${seg('direction',DIRECTIONS,r.direction)}</div>
+    ${F('施工廠商','contractor',{ph:'例：環渼（不知道可不填）'})}${F('客戶','customer',{ph:'例：滕小姐、大甲光田醫院'})}${F('聯絡人','contact')}${F('電話','phone',{type:'tel'})}
+    ${F('登記日期','regDate',{type:'date'})}${F('服務日期','serviceDate',{type:'date'})}${F('技術員','tech',{cls:'w2',ph:'姓名'})}
     ${F('地址','address',{cls:'w4'})}</div></div>
   <div class="card"><h2><span class="n">03</span>產品資料</h2><div class="grid">
-    ${F('產品','product',{req:true,cls:'w2',options:PRODUCTS})}${r.product===OTHER?F('產品／零件名稱','productOther',{cls:'w2',ph:'例：排水泵、主機板、渦輪葉片'}):''}${F('機型','model',{mono:true,ph:'例：MD-70LB'})}${F('機號','serial',{mono:true,ph:'例：202602352'})}${F('保卡號碼','warrantyCard',{mono:true})}
-    ${F('安裝年月','installDate',{type:'month'})}${F('購買年月','purchaseDate',{type:'month'})}
-    <div class="fld w2"><label>保固狀態</label>${seg('warranty',WARRANTY,r.warranty)}</div></div></div>
-  <div class="card"><h2><span class="n">04</span>故障與現場狀況</h2><div class="grid">
-    ${F('故障情況','fault',{req:true,cls:'w2',ph:'例：漏冷媒'})}${F('處理方式','handling',{options:HANDLING})}${F('和客戶約定事項','agreement',{ph:'例：更換新設備'})}
-    ${measList(r).length?`<div class="fld w4"><label>現場量測<span class="muted">（依產品顯示，有量再填）</span></label></div>`+measList(r).map(m=>`<div class="fld"><label for="m-${m.k}">${m.l}</label><div class="unit"><input id="m-${m.k}" data-m="${m.k}" inputmode="decimal" value="${esc(r.meas[m.k])}"><span>${m.u}</span></div></div>`).join(''):`<div class="fld w4 muted">${esc(productLabel(r))}不需要量測數據。</div>`}
-    ${profileOf(r).comp?`<div class="fld w4"><div class="seg"><label><input type="checkbox" id="m-compOn" data-m="compOn"${r.meas.compOn?' checked':''}>以上皆在壓縮機啟動下量測</label></div></div>`:''}
+    ${F('產品','product',{req:true,cls:'w2',options:PRODUCTS})}${r.product===OTHER?F('產品／零件名稱','productOther',{cls:'w2',ph:'例：排水泵、主機板、渦輪葉片'}):''}${F('機型','model',{mono:true,ph:'例：MD-70LB'})}${F('機號','serial',{mono:true,ph:'例：202602352'})}
+    <div class="fld w2"><label>保固狀態</label><div class="seg wseg">${WARRANTY.map(q=>`<label class="${wClass(q)}"><input type="radio" name="warranty" data-f="warranty" value="${q}"${r.warranty===q?' checked':''}>${q}</label>`).join('')}</div></div></div></div>
+  <div class="card"><h2><span class="n">04</span>故障與處理</h2><div class="grid">
+    ${F('故障情況','fault',{req:true,cls:'w2',ph:'例：漏冷媒'})}<div class="fld w2"><label>處理方式</label>${seg('handling',HANDLING,r.handling)}</div>
     ${F('檢修情況（技術員說明）','inspection',{type:'textarea',cls:'w4',ph:'例：出風濕度為 61%（與環境相同），管溫約 27°C（與現場相同）'})}
-  </div><div class="hint" id="dx"></div></div>
+  </div></div>
   <div class="card"><h2><span class="n">05</span>現場照片<small>每張選類別並寫一句說明，報告會依序排版</small></h2>
-    <div class="photos" id="photos"></div>${aiReady()?`<div class="ai-out" id="ph-ai" style="margin-bottom:10px">${esc(r._phMsg||'加入照片後，AI 會自動判斷類別、寫說明，並讀出銘牌與儀表上的數字。')}</div>`:''}
+    <div class="photos" id="photos"></div>${aiReady()?`<div class="ai-out" id="ph-ai" style="margin-bottom:10px">${esc(r._phMsg||'加入照片後，AI 會自動判斷類別、寫說明，並讀出銘牌上的機型、機號。')}</div>`:''}
     <label class="drop" id="ph-drop"><input type="file" accept="image/*" multiple id="ph-file">＋ 拍照或加入現場照片（可一次選多張）</label></div>
   <div class="card"><h2><span class="n">06</span>申請總公司</h2><div class="grid">
     <div class="fld w4"><label>申請事項</label>${seg('request',REQUESTS,r.request)}</div>
-    ${F('需要的零件／新機型號','parts',{cls:'w2',ph:'例：MD-70LB 新機一台'})}
+    ${F('需要的零件／新機型號（選填）','parts',{cls:'w2',ph:'例：MD-70LB 新機一台'})}
     <div class="fld w2"><label>急迫性</label>${seg('urgency',['一般','急件'],r.urgency)}</div></div></div>
   </div>
   <aside class="side">
-    <div class="card"><h2>建議附上的照片<small>依產品而定，都不是必附</small></h2><ul class="check" id="check"></ul></div>
     <div class="card actions">
-      <button class="btn pri" id="send">${isNew||r.status==='草稿'?'送出給總公司':r.status==='需補件'?'補件後重新送出':'儲存並更新'}</button>
+      <button class="btn pri" id="send">${isNew||r.status==='草稿'?'送出給總公司':r.status==='待追蹤'?'儲存並更新':'儲存並更新'}</button>
       <button class="btn" id="draft">${isNew||r.status==='草稿'?'先存草稿':'只儲存'}</button>
       <a class="btn ghost" href="${isNew?'#list':'#r-'+S.editingNo}">取消</a>
     </div></aside></div>`;
@@ -451,7 +453,7 @@ function onFormInput(e){const t=e.target;const r=S.draft;if(!r)return;
   else if(t.dataset.m){r.meas[t.dataset.m]=t.type==='checkbox'?t.checked:t.value.trim();(r._touched=r._touched||{})['m-'+t.dataset.m]=1}
   else if(t.dataset.pi!=null){const p=r.photos[+t.dataset.pi];if(p){p[t.dataset.pk]=t.value;(p._touched=p._touched||{})[t.dataset.pk]=1}}
   updateLive()}
-function updateLive(){const r=S.draft;const dx=diag(r);
+function updateLive(){const r=S.draft;if(!$('#dx')&&!$('#check'))return;const dx=diag(r);
   $('#dx').innerHTML=!profileOf(r).diag?'':dx.length?dx.map(d=>`<div class="dx ${d.lv}"><b>${d.lv==='bad'?'異常':'正常'}</b><span>${esc(d.t)}</span></div>`).join('')+'<div class="muted">系統依量測值自動提示，僅供參考，報告會一併附上。</div>':'<div class="muted">填入環境與出風濕度、管溫後，會自動提示是否有除濕效果。</div>';
   $('#check').innerHTML=suggested(r).map(i=>`<li class="${i.done?'done':''}"><span class="bx">${i.done?'✓':''}</span>${esc(i.k)}</li>`).join('')}
 function renderPhotos(){const r=S.draft;const el=$('#photos');
@@ -477,8 +479,8 @@ async function analyzePhotos(draft,items){if(!aiReady()||!items.length)return;
   const prompt=`這是 ${items.length} 張維修現場照片，依上傳順序編號 1 到 ${items.length}。產品：${productLabel(draft)}${draft.model?'，機型 '+draft.model:''}。
 請判斷每張照片拍的是什麼，並讀出照片上的文字與數字（銘牌上的機型、機號；溫濕度計、勾錶、控制面板上的數值）。只回傳一個 JSON 物件，不要其他文字：
 {"photos":[{"i":1,"category":"從這些擇一：${CATS.join('、')}","caption":"一句繁體中文說明，寫出讀到的數值，例如：出風溫濕度 30.1°C／61.9%"}],
-"values":{"model":"","serial":"","ambT":"","ambRH":"","outT":"","outRH":"","current":"","pipeT":"","voltage":""}}
-values 只填照片上真的讀得到的；溫濕度計量的是出風口時填 outT、outRH；讀不到填空字串。`;
+"values":{"model":"","serial":""}}
+values 只填照片上真的讀得到的機型、機號；讀不到填空字串。`;
   const ctl=draft._phCtl={};
   try{const j=await geminiJSON(prompt,items.map(x=>x[0]),1400,t=>msg('照片：'+t),ctl);let n=0;settle();
     (j.photos||[]).forEach(o=>{const it=items[(+o.i||0)-1];if(!it)return;const p=it[1];if(!draft.photos.includes(p))return;
@@ -486,7 +488,6 @@ values 只填照片上真的讀得到的；溫濕度計量的是出風口時填 
       if(o.caption&&!p.caption&&!(p._touched&&p._touched.caption)){p.caption=String(o.caption).slice(0,120);n++}});
     const v=j.values||{};const filled=[];
     ['model','serial'].forEach(k=>{const x=String(v[k]||'').trim();if(x&&!String(draft[k]||'').trim()){draft[k]=x;filled.push(k)}});
-    ['ambT','ambRH','outT','outRH','current','pipeT','voltage'].forEach(k=>{const x=num(v[k]);if(x!=null&&!String(draft.meas[k]||'').trim()){draft.meas[k]=String(x);filled.push('m-'+k)}});
     if(S.draft!==draft)return;
     if(filled.length){renderForm();filled.forEach(k=>{const el=$(k.startsWith('m-')?'#'+k:'#f-'+k);const w=el&&el.closest('.fld');if(w)w.classList.add('flash')})}else{renderPhotos();updateLive()}
     msg(`AI 已整理照片類別與說明${filled.length?`，並從照片讀出 ${filled.length} 個欄位（淺藍底色）`:''}，請確認。`)}
@@ -510,13 +511,13 @@ async function save(send){const r=S.draft;
     let prev=null;
     if(S.editingNo!==null){const is=await gh(`${REPO}/issues/${S.editingNo}`);prev=fromIssue(is)}
     let status=prev?prev.status:'草稿';
-    if(send&&(status==='草稿'||status==='需補件'))status='已送出';
+    if(send&&status==='草稿')status='已送出';
     obj.status=status;obj.updatedAt=now;
     if(prev){obj.hqNote=prev.hqNote;obj.log=prev.log;obj.createdAt=prev.createdAt;obj.createdBy=prev.createdBy}
     else{obj.createdAt=now;obj.createdBy=S.me.login;obj.log=[]}
     obj.log=obj.log.slice(-40);
-    obj.log.push({t:now,by:S.me.login,s:status,n:!prev?(send?'中部送出回報':'建立草稿'):(prev.status!==status?(prev.status==='需補件'?'中部已補件，重新送出':'中部送出回報'):'中部更新內容')});
-    const payload={title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj),state:status==='已結案'?'closed':'open'};
+    obj.log.push({t:now,by:S.me.login,s:status,n:!prev?(send?'中部送出回報':'建立草稿'):(prev.status!==status?'中部送出回報':'中部更新內容')});
+    const payload={title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj),state:status==='結案'?'closed':'open'};
     let is;
     if(prev)is=await gh(`${REPO}/issues/${S.editingNo}`,{method:'PATCH',body:payload});
     else{is=await gh(`${REPO}/issues`,{method:'POST',body:{title:payload.title,body:payload.body,labels:payload.labels}})}
@@ -526,25 +527,20 @@ async function save(send){const r=S.draft;
   catch(e){btns.forEach(b=>b.disabled=false);toast('儲存失敗：'+e.message,'bad')}}
 
 /* ---------- report pages ---------- */
-function pages(r){const dx=diag(r);const ph=r.photos;const ml=measList(r);const hasM=ml.some(m=>num(r.meas[m.k])!=null);
+function pages(r){const ph=r.photos;
   const groups=[];for(let i=0;i<ph.length;i+=4)groups.push(ph.slice(i,i+4));
   const total=1+(r.formPhoto?1:0)+groups.length;let pn=0;
-  const foot=()=>`<div class="pg-foot"><span>服務單號 ${esc(r.no||'—')}・${esc(r.customer)}・${esc(r.model)}</span><span>第 ${++pn} / ${total} 頁</span></div>`;
+  const foot=()=>`<div class="pg-foot"><span>${esc(partyLabel(r)||'未填客戶')}・${esc(productLabel(r))} ${esc(r.model)}</span><span>第 ${++pn} / ${total} 頁</span></div>`;
   const head=t=>`<div class="pg-head"><div><div class="pg-co">${esc(CFG.fromCompany)}／${esc(CFG.branchName)}　→　${esc(CFG.toCompany)}</div><h1>${t}</h1><div class="pg-sub">登記 ${roc(r.regDate)||'—'}　服務 ${roc(r.serviceDate)||'—'}　回報 ${rocDT(r.updatedAt)||'—'}</div></div>
-    <div class="pg-no"><span>服務單號</span><b>${esc(r.no||'——')}</b><span class="pg-tag">${esc(r.warranty)}・${esc(r.status)}</span></div></div>`;
-  const mv=k=>{const v=num(r.meas[k]);return v==null?'<b style="color:#9aa1b1">—</b>':`<b>${v}</b>`};
+    <div class="pg-no"><span>維修單來源</span><b class="pg-src">${esc(r.source||'未填')}</b><span class="pg-tags"><span class="pg-w ${wClass(r.warranty)}">${esc(r.warranty)}</span><span class="pg-tag">${esc(r.status)}</span></span>${r.direction?`<span class="pg-dir">${esc(r.direction)}</span>`:''}</div></div>`;
   const out=[`<div class="pg">${head('保固維修回報單')}
     <table class="kv"><tbody>
-      <tr><th>客戶／案場</th><td>${esc(r.customer)}</td><th>聯絡人／電話</th><td>${esc([r.contact,r.phone].filter(Boolean).join('　'))}</td></tr>
+      <tr><th>施工廠商／客戶</th><td>${esc(partyLabel(r))}</td><th>聯絡人／電話</th><td>${esc([r.contact,r.phone].filter(Boolean).join('　'))}</td></tr>
       <tr><th>地址</th><td colspan="3">${esc(r.address)}</td></tr>
       <tr><th>產品／機型</th><td>${esc(productLabel(r))}　<span class="mono">${esc(r.model)}</span></td><th>機號</th><td class="mono">${esc(r.serial)}</td></tr>
-      <tr><th>安裝年月</th><td class="mono">${roc(r.installDate)}</td><th>購買年月／保卡</th><td class="mono">${esc([roc(r.purchaseDate),r.warrantyCard].filter(Boolean).join('　'))}</td></tr>
       <tr><th>故障情況</th><td colspan="3">${esc(r.fault)}</td></tr>
-      <tr><th>處理方式</th><td>${esc(r.handling)}</td><th>和客戶約定事項</th><td>${esc(r.agreement)}</td></tr>
+      <tr><th>處理方式</th><td colspan="3">${esc(r.handling)}</td></tr>
     </tbody></table>
-    ${hasM?`<h3>現場量測 <small>${profileOf(r).comp?(r.meas.compOn?'以上皆在壓縮機啟動下量測':'量測條件未註明壓縮機運轉'):''}</small></h3>
-    <div class="mgrid">${ml.map(m=>`<div><span>${m.l}</span>${mv(m.k)}<i>${m.u}</i></div>`).join('')}</div>`:''}
-    ${dx.length?`<div class="dxs">${dx.map(d=>`<div class="dx ${d.lv}"><b>${d.lv==='bad'?'異常':'正常'}</b>　${esc(d.t)}</div>`).join('')}</div>`:''}
     <h3>檢修情況</h3><p class="insp">${esc(r.inspection||'（未填寫）')}</p>
     <h3>申請總公司</h3>
     <div class="reqbox"><b>${esc(r.request)}</b>${r.urgency==='急件'?'<span class="urg">急件</span>':''}${r.parts?`<span>零件／新機：${esc(r.parts)}</span>`:''}</div>
@@ -563,7 +559,7 @@ function renderDetail(r){
     <div class="pv" id="pv">${pages(r).map(p=>`<div class="pv-wrap">${p}</div>`).join('')}</div>
     <aside class="side">
       <div class="card"><h2>案件狀態</h2>
-        <div class="pills"><span class="pill s-${esc(r.status)}">${esc(r.status)}</span>${r.urgency==='急件'?'<span class="pill s-需補件">急件</span>':''}</div>
+        <div class="pills"><span class="pill s-${esc(r.status)}">${esc(r.status)}</span>${wPill(r.warranty)}${r.urgency==='急件'?'<span class="pill urg">急件</span>':''}</div>
         <div class="meta"><span>填報人：${esc(r.createdBy||'—')}</span><span>建立：${rocDT(r.createdAt)}</span><span>更新：${rocDT(r.updatedAt)}</span><span>案件編號：#${r.number}</span></div>
       </div>
       ${S.canWrite?`<div class="card"><h2>總公司處理<small>更新狀態並留言給中部</small></h2>
@@ -610,21 +606,19 @@ async function hqUpdate(r){const st=$('#hq-status').value,note=$('#hq-note').val
     const msg=[changed?`狀態改為「${st}」`:'',noteChanged&&note?'總公司：'+note:''].filter(Boolean).join('；')||'更新';
     cur.log=cur.log.slice(-40);cur.log.push({t:now,by:S.me.login,s:st,n:msg});
     const obj=clone(cur);['number','url','issueUser'].forEach(k=>delete obj[k]);
-    const is=await gh(`${REPO}/issues/${r.number}`,{method:'PATCH',body:{title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj),state:st==='已結案'?'closed':'open'}});
+    const is=await gh(`${REPO}/issues/${r.number}`,{method:'PATCH',body:{title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj),state:st==='結案'?'closed':'open'}});
     gh(`${REPO}/issues/${r.number}/comments`,{method:'POST',body:{body:`**狀態：${st}**${note&&noteChanged?`\n\n${note}`:''}\n\n— ${S.me.login}`}}).catch(()=>{});
     const nr=fromIssue(is);const i=S.reports.findIndex(x=>x.number===nr.number);if(i>=0)S.reports[i]=nr;
     toast('已更新狀態');$('#hq-note').value=note;renderDetail(nr)}
   catch(e){btn.disabled=false;toast('更新失敗：'+e.message,'bad')}}
 
 /* ---------- outputs ---------- */
-function summary(r){const m=r.meas;const mm=[];
-  if(m.outT||m.outRH)mm.push(`出風 ${[m.outT&&m.outT+'°C',m.outRH&&m.outRH+'%'].filter(Boolean).join('／')}`);
-  if(m.ambT||m.ambRH)mm.push(`環境 ${[m.ambT&&m.ambT+'°C',m.ambRH&&m.ambRH+'%'].filter(Boolean).join('／')}`);
-  if(m.current)mm.push(`電流 ${m.current}A`);if(m.pipeT)mm.push(`管溫 ${m.pipeT}°C`);if(m.voltage)mm.push(`電壓 ${m.voltage}V`);
-  const dx=diag(r).filter(d=>d.lv==='bad').map(d=>'・'+d.t);
-  return [`【保固維修回報】${CFG.fromCompany}／${CFG.branchName} → ${CFG.toCompany}`,`服務單號：${r.no}｜登記 ${roc(r.regDate)}｜${r.warranty}`,`客戶：${r.customer}${r.address?'（'+r.address+'）':''}`,
-    `產品：${productLabel(r)}${r.model||r.serial?`｜機型／機號：${r.model||'—'}／${r.serial||'—'}`:''}${r.installDate?'（'+roc(r.installDate)+' 安裝）':''}`,`故障：${r.fault}`,
-    mm.length?`量測${profileOf(r).comp&&m.compOn?'（壓縮機運轉中）':''}：${mm.join('，')}`:'',...dx,
+function summary(r){
+  return [`【保固維修回報】${CFG.fromCompany}／${CFG.branchName} → ${CFG.toCompany}`,
+    `來源：${r.source||'—'}｜誰協助誰：${r.direction||'—'}｜${r.warranty}`,
+    `施工廠商／客戶：${partyLabel(r)||'—'}${r.address?'（'+r.address+'）':''}`,
+    `產品：${productLabel(r)}${r.model||r.serial?`｜機型／機號：${r.model||'—'}／${r.serial||'—'}`:''}`,
+    `故障：${r.fault}｜處理：${r.handling}`,
     r.inspection?`檢修：${r.inspection.replace(/\n+/g,'；')}`:'',`申請：${r.request}${r.urgency==='急件'?'（急件）':''}${r.parts?'－'+r.parts:''}`,
     `附件：服務單 ${r.formPhoto?1:0} 張、現場照片 ${r.photos.length} 張`,`狀態：${r.status}`,`連結：${location.href.split('#')[0]}#r-${r.number}`].filter(Boolean).join('\n')}
 async function copySummary(r){const t=summary(r);
@@ -639,10 +633,10 @@ async function exportPDF(r){const btn=$('#pdf');if(!window.jspdf||!window.html2c
     const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});const pgs=[...off.querySelectorAll('.pg')];
     for(let i=0;i<pgs.length;i++){const c=await window.html2canvas(pgs[i],{scale:2,backgroundColor:'#ffffff',logging:false});
       if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.88),'JPEG',0,0,210,297)}
-    saveFile(pdf.output('blob'),`保固維修回報_${r.no||'未編號'}_${(r.customer||'').replace(/[\\/:*?"<>|]/g,'')}.pdf`);toast('PDF 已下載')}
+    saveFile(pdf.output('blob'),`保固維修回報_${r.warranty}_${(partyLabel(r)||'未填客戶').replace(/[\\/:*?"<>|]/g,'')}.pdf`);toast('PDF 已下載')}
   catch(e){toast('PDF 產生失敗：'+(e&&e.message||''),'bad')}
   finally{off.innerHTML='';btn.disabled=false;btn.textContent=label}}
-function exportCSV(rows){const cols=[['服務單號','no'],['狀態','status'],['登記日期',r=>roc(r.regDate)],['服務日期',r=>roc(r.serviceDate)],['客戶','customer'],['地址','address'],['產品',r=>productLabel(r)],['機型','model'],['機號','serial'],['安裝年月',r=>roc(r.installDate)],['保固','warranty'],['故障情況','fault'],['處理方式','handling'],['環境溫度',r=>r.meas.ambT],['環境濕度',r=>r.meas.ambRH],['出風溫度',r=>r.meas.outT],['出風濕度',r=>r.meas.outRH],['運轉電流',r=>r.meas.current],['管溫',r=>r.meas.pipeT],['檢修情況','inspection'],['申請事項','request'],['零件／新機','parts'],['急迫性','urgency'],['總公司回覆','hqNote'],['照片數',r=>r.photos.length],['技術員','tech'],['填報人','createdBy'],['更新時間',r=>rocDT(r.updatedAt)],['App 連結',r=>location.href.split('#')[0]+'#r-'+r.number]];
+function exportCSV(rows){const cols=[['維修單來源','source'],['誰協助誰','direction'],['保固','warranty'],['狀態','status'],['登記日期',r=>roc(r.regDate)],['服務日期',r=>roc(r.serviceDate)],['施工廠商','contractor'],['客戶','customer'],['聯絡人','contact'],['電話','phone'],['地址','address'],['產品',r=>productLabel(r)],['機型','model'],['機號','serial'],['故障情況','fault'],['處理方式','handling'],['檢修情況','inspection'],['申請事項','request'],['零件／新機','parts'],['急迫性','urgency'],['總公司回覆','hqNote'],['照片數',r=>r.photos.length],['技術員','tech'],['填報人','createdBy'],['更新時間',r=>rocDT(r.updatedAt)],['App 連結',r=>location.href.split('#')[0]+'#r-'+r.number]];
   const cell=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const csv='﻿'+[cols.map(c=>c[0]).join(','),...rows.map(r=>cols.map(c=>cell(typeof c[1]==='function'?c[1](r):r[c[1]])).join(','))].join('\r\n');
   saveFile(new Blob([csv],{type:'text/csv;charset=utf-8'}),`保固維修案件_${today()}.csv`);toast('CSV 已下載')}
