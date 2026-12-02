@@ -129,7 +129,7 @@ async function ensurePhotos(r){await Promise.all([r.formPhoto,...r.photos].filte
 
 /* ---------- issue <-> report ---------- */
 const DATA_RE=/<!-- WARRANTY-DATA\n([\s\S]*?)\n-->/;
-function issueTitle(r){return `[${r.source||'來源未填'}${r.direction?'・'+r.direction:''}] ${partyLabel(r)||'未填客戶'}｜${r.warranty}｜${r.model||''} ${r.serial||''}｜${r.fault||''}`.trim()}
+function issueTitle(r){return `[${r.source||'來源未填'}${r.direction?'・'+r.direction:''}] ${partyLabel(r)||'未填客戶'}｜${r.warranty}｜${r.model||''} ${r.serial||''}｜${r.fault||''}`.replace(/\s+/g,' ').trim().slice(0,250)}
 function md(v){return String(v??'').replace(/\|/g,'\\|').replace(/\n/g,'<br>')||'—'}
 function issueBody(r){
   const json=JSON.stringify(r,(k,v)=>k==='preview'||k==='uploading'?undefined:v).replace(/--/g,'-\\u002d');
@@ -371,6 +371,18 @@ function route(){if(!S.me)return renderLogin();const h=location.hash||'#list';
   S.view='list';renderList()}
 
 /* ---------- list ---------- */
+/* 總覽上直接選來源／誰協助誰，不用進編輯頁 */
+function inlSel(r,field,list,empty){
+  if(!S.canWrite)return `<span class="${field==='source'?'src':''}">${esc(r[field]||(field==='source'?empty:'—'))}</span>`;
+  return `<select class="inl inl-${field}${r[field]?'':' unset'}" data-inl="${field}" data-n="${r.number}" aria-label="${field==='source'?'維修單從何來':'誰協助誰'}"><option value=""${r[field]?'':' selected'}>${esc(empty)}</option>${list.map(o=>`<option${o===r[field]?' selected':''}>${esc(o)}</option>`).join('')}</select>`}
+async function quickUpdate(n,field,val,el){if(el)el.disabled=true;
+  try{const cur=fromIssue(await gh(`${REPO}/issues/${n}`));if(!cur)throw new Error('資料讀取失敗');
+    const now=new Date().toISOString();cur[field]=val;cur.updatedAt=now;cur.log=cur.log.slice(-40);
+    cur.log.push({t:now,by:S.me.login,s:cur.status,n:`${field==='source'?'維修單來源':'誰協助誰'}改為「${val||'未填'}」`});
+    const obj=clone(cur);['number','url','issueUser'].forEach(k=>delete obj[k]);
+    const is=await gh(`${REPO}/issues/${n}`,{method:'PATCH',body:{title:issueTitle(obj),body:issueBody(obj),labels:labelsFor(obj)}});
+    const nr=fromIssue(is);const i=S.reports.findIndex(x=>x.number===n);if(i>=0)S.reports[i]=nr;toast('已更新');if(S.view==='list')renderList()}
+  catch(e){toast('更新失敗：'+e.message,'bad');if(el)el.disabled=false}}
 function renderList(){
   const counts={};STATUSES.forEach(s=>counts[s]=0);S.reports.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
   const q=S.q.trim().toLowerCase();
@@ -384,8 +396,8 @@ function renderList(){
   <div class="table">
     ${rows.length?`<div class="row hd"><div>來源／保固</div><div>誰協助誰</div><div>施工廠商／客戶</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>登記日</div><div>狀態</div></div>`+rows.map(r=>{
       return `<div class="row" data-open="${r.number}" tabindex="0">
-      <div class="cell c-no"><span class="src">${esc(r.source||'來源未填')}</span>${wPill(r.warranty)}</div>
-      <div class="cell c-dir">${esc(r.direction||'—')}</div>
+      <div class="cell c-no">${inlSel(r,'source',SOURCES,'點選來源')}${wPill(r.warranty)}</div>
+      <div class="cell c-dir">${inlSel(r,'direction',DIRECTIONS,'誰協助誰')}</div>
       <div class="cell c-cu">${esc(partyLabel(r)||'（未填客戶）')}${r.address?`<span class="sub">${esc(r.address)}</span>`:''}</div>
       <div class="cell c-mo"><span>${esc(productLabel(r))}</span> <span class="mono">${esc(r.model)}</span><span class="sub mono">${esc(r.serial)}</span></div>
       <div class="cell c-fa">${esc(r.fault)}</div>
@@ -396,6 +408,8 @@ function renderList(){
   </div>`;
   $('#q').addEventListener('input',e=>{S.q=e.target.value;const pos=e.target.selectionStart;renderList();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)});
   document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{S.filter=b.dataset.filter;renderList()});
+  document.querySelectorAll('[data-inl]').forEach(sel=>{const stop=e=>e.stopPropagation();sel.addEventListener('click',stop);sel.addEventListener('keydown',stop);sel.addEventListener('mousedown',stop);sel.addEventListener('touchstart',stop,{passive:true});
+    sel.onchange=()=>quickUpdate(+sel.dataset.n,sel.dataset.inl,sel.value,sel)});
   document.querySelectorAll('[data-open]').forEach(el=>{const go=()=>location.hash='#r-'+el.dataset.open;el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter')go()}});
   $('#reload').onclick=async()=>{$('#reload').disabled=true;await refresh();toast('已更新')};
   $('#csv').onclick=()=>exportCSV(rows)}
