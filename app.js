@@ -371,6 +371,8 @@ function route(){if(!S.me)return renderLogin();const h=location.hash||'#list';
   S.view='list';renderList()}
 
 /* ---------- list ---------- */
+/* 案件歸屬：台中協助台北＝台北案件；台北協助台中、台中自己處理＝台中案件 */
+function caseOf(r){return r.direction==='台中 → 台北'?'台北案件':(r.direction==='台北 → 台中'||r.direction==='台中')?'台中案件':'未填'}
 /* 總覽上直接選來源／誰協助誰，不用進編輯頁 */
 function inlSel(r,field,list,empty){
   if(!S.canWrite)return `<span class="${field==='source'?'src':''}">${esc(r[field]||(field==='source'?empty:'—'))}</span>`;
@@ -385,8 +387,9 @@ async function quickUpdate(n,field,val,el){if(el)el.disabled=true;
   catch(e){toast('更新失敗：'+e.message,'bad');if(el)el.disabled=false}}
 function renderList(){
   S.wf=S.wf||'全部';
-  const wcount={'全部':S.reports.length,'保內':0,'保外':0};S.reports.forEach(r=>{if(wcount[r.warranty]!=null)wcount[r.warranty]++});
-  const base=S.reports.filter(r=>S.wf==='全部'||r.warranty===S.wf);
+  const wcount={'全部':S.reports.length,'台北案件':0,'台中案件':0,'未填':0};S.reports.forEach(r=>wcount[caseOf(r)]++);
+  const wkeys=['全部','台北案件','台中案件',...(wcount['未填']?['未填']:[])];
+  const base=S.reports.filter(r=>S.wf==='全部'||caseOf(r)===S.wf);
   const counts={};STATUSES.forEach(s=>counts[s]=0);base.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
   const q=S.q.trim().toLowerCase();
   const rows=base.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.source,r.direction,r.contractor,r.customer,r.warranty,r.model,r.serial,r.fault,r.address,productLabel(r)].join(' ').toLowerCase().includes(q)));
@@ -395,7 +398,7 @@ function renderList(){
   <div class="list-head"><h2>案件總覽</h2>
     <input class="search" id="q" type="search" placeholder="搜尋廠商、客戶、機型、機號、保內／保外…" value="${esc(S.q)}">
     <button class="btn" id="reload">重新整理</button><button class="btn" id="csv">匯出 CSV</button></div>
-  <div class="chips wchips">${['全部','保內','保外'].map(k=>`<button class="chip wchip ${k==='全部'?'':wClass(k)}${S.wf===k?' on':''}" data-wf="${k}"><b>${wcount[k]}</b><span>${k==='全部'?'保內＋保外':k}</span></button>`).join('')}</div>
+  <div class="chips wchips">${wkeys.map(k=>`<button class="chip wchip${S.wf===k?' on':''}" data-wf="${k}" title="${k==='台北案件'?'台中 → 台北（台中協助台北）':k==='台中案件'?'台北 → 台中、台中':k==='未填'?'還沒選誰協助誰':''}"><b>${wcount[k]}</b><span>${k==='全部'?'台北＋台中':k==='未填'?'未選誰協助誰':k}</span></button>`).join('')}</div>
   <div class="chips">${chip('全部',base.length)}${STATUSES.map(s=>chip(s,counts[s])).join('')}</div>
   <div class="table">
     ${rows.length?`<div class="row hd"><div>來源／保固</div><div>誰協助誰</div><div>施工廠商／客戶</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>登記日</div><div>狀態</div></div>`+rows.map(r=>{
