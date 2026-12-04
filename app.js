@@ -384,15 +384,19 @@ async function quickUpdate(n,field,val,el){if(el)el.disabled=true;
     const nr=fromIssue(is);const i=S.reports.findIndex(x=>x.number===n);if(i>=0)S.reports[i]=nr;toast('已更新');if(S.view==='list')renderList()}
   catch(e){toast('更新失敗：'+e.message,'bad');if(el)el.disabled=false}}
 function renderList(){
-  const counts={};STATUSES.forEach(s=>counts[s]=0);S.reports.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
+  S.wf=S.wf||'全部';
+  const wcount={'全部':S.reports.length,'保內':0,'保外':0};S.reports.forEach(r=>{if(wcount[r.warranty]!=null)wcount[r.warranty]++});
+  const base=S.reports.filter(r=>S.wf==='全部'||r.warranty===S.wf);
+  const counts={};STATUSES.forEach(s=>counts[s]=0);base.forEach(r=>counts[r.status]=(counts[r.status]||0)+1);
   const q=S.q.trim().toLowerCase();
-  const rows=S.reports.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.source,r.direction,r.contractor,r.customer,r.warranty,r.model,r.serial,r.fault,r.address,productLabel(r)].join(' ').toLowerCase().includes(q)));
+  const rows=base.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.source,r.direction,r.contractor,r.customer,r.warranty,r.model,r.serial,r.fault,r.address,productLabel(r)].join(' ').toLowerCase().includes(q)));
   const chip=(k,n)=>`<button class="chip${S.filter===k?' on':''}" data-filter="${esc(k)}"><b>${n}</b><span>${esc(k)}</span></button>`;
   $('#app').innerHTML=`${S.note?`<div class="note">${esc(S.note)}</div>`:''}
   <div class="list-head"><h2>案件總覽</h2>
     <input class="search" id="q" type="search" placeholder="搜尋廠商、客戶、機型、機號、保內／保外…" value="${esc(S.q)}">
     <button class="btn" id="reload">重新整理</button><button class="btn" id="csv">匯出 CSV</button></div>
-  <div class="chips">${chip('全部',S.reports.length)}${STATUSES.map(s=>chip(s,counts[s])).join('')}</div>
+  <div class="chips wchips">${['全部','保內','保外'].map(k=>`<button class="chip wchip ${k==='全部'?'':wClass(k)}${S.wf===k?' on':''}" data-wf="${k}"><b>${wcount[k]}</b><span>${k==='全部'?'保內＋保外':k}</span></button>`).join('')}</div>
+  <div class="chips">${chip('全部',base.length)}${STATUSES.map(s=>chip(s,counts[s])).join('')}</div>
   <div class="table">
     ${rows.length?`<div class="row hd"><div>來源／保固</div><div>誰協助誰</div><div>施工廠商／客戶</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>登記日</div><div>狀態</div></div>`+rows.map(r=>{
       return `<div class="row" data-open="${r.number}" tabindex="0">
@@ -408,6 +412,7 @@ function renderList(){
   </div>`;
   $('#q').addEventListener('input',e=>{S.q=e.target.value;const pos=e.target.selectionStart;renderList();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)});
   document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{S.filter=b.dataset.filter;renderList()});
+  document.querySelectorAll('[data-wf]').forEach(b=>b.onclick=()=>{S.wf=b.dataset.wf;renderList()});
   document.querySelectorAll('[data-inl]').forEach(sel=>{const stop=e=>e.stopPropagation();sel.addEventListener('click',stop);sel.addEventListener('keydown',stop);sel.addEventListener('mousedown',stop);sel.addEventListener('touchstart',stop,{passive:true});
     sel.onchange=()=>quickUpdate(+sel.dataset.n,sel.dataset.inl,sel.value,sel)});
   document.querySelectorAll('[data-open]').forEach(el=>{const go=()=>location.hash='#r-'+el.dataset.open;el.onclick=go;el.onkeydown=e=>{if(e.key==='Enter')go()}});
