@@ -395,14 +395,14 @@ function renderList(){
   const rows=base.filter(r=>(S.filter==='全部'||r.status===S.filter)&&(!q||[r.source,r.direction,r.contractor,r.customer,r.warranty,r.model,r.serial,r.fault,r.address,productLabel(r)].join(' ').toLowerCase().includes(q)));
   const chip=(k,n)=>`<button class="chip${S.filter===k?' on':''}" data-filter="${esc(k)}"><b>${n}</b><span>${esc(k)}</span></button>`;
   $('#app').innerHTML=`${S.note?`<div class="note">${esc(S.note)}</div>`:''}
-  <div class="list-head"><h2>案件總覽</h2>
+  <div class="list-head"><h2>案件總覽<span class="h2n">${rows.length}</span></h2>
     <input class="search" id="q" type="search" placeholder="搜尋廠商、客戶、機型、機號、保內／保外…" value="${esc(S.q)}">
     <button class="btn" id="reload">重新整理</button><button class="btn" id="csv">匯出 CSV</button></div>
   <div class="chips wchips">${wkeys.map(k=>`<button class="chip wchip${S.wf===k?' on':''}" data-wf="${k}" title="${k==='台北案件'?'台中 → 台北（台中協助台北）':k==='台中案件'?'台北 → 台中、台中':k==='未填'?'還沒選誰協助誰':''}"><b>${wcount[k]}</b><span>${k==='全部'?'台北＋台中':k==='未填'?'未選誰協助誰':k}</span></button>`).join('')}</div>
   <div class="chips">${chip('全部',base.length)}${STATUSES.map(s=>chip(s,counts[s])).join('')}</div>
   <div class="table">
     ${rows.length?`<div class="row hd"><div>來源／保固</div><div>誰協助誰</div><div>施工廠商／客戶</div><div>產品／機型／機號</div><div>故障情況</div><div>申請事項</div><div>登記日</div><div>狀態</div></div>`+rows.map(r=>{
-      return `<div class="row" data-open="${r.number}" tabindex="0">
+      return `<div class="row ${wClass(r.warranty)}-row" data-open="${r.number}" tabindex="0">
       <div class="cell c-no">${inlSel(r,'source',SOURCES,'點選來源')}${wPill(r.warranty)}</div>
       <div class="cell c-dir">${inlSel(r,'direction',DIRECTIONS,'誰協助誰')}</div>
       <div class="cell c-cu">${esc(partyLabel(r)||'（未填客戶）')}${r.address?`<span class="sub">${esc(r.address)}</span>`:''}</div>

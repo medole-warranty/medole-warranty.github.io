@@ -27,6 +27,8 @@
   --ink-soft:#e9edf3;
   --font-display:"Noto Serif TC", "Songti TC", serif;
   --ease:cubic-bezier(.2,.7,.2,1);
+  --vermilion:#c8452c;   /* 朱紅：撞色焦點 */
+  --band:#18233a;        /* 深靛色帶 */
   --stamp:#c2303a;        /* 服務單紅色單號 */
   --on-ink:#ffffff;
   --ok:#1d7a4c; --ok-bg:#e3f4ea;
@@ -431,6 +433,49 @@ body{letter-spacing:.01em}
 .log li{border-left:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:700px){.card{padding:16px}.brand b{font-size:18px}.list-head h2{font-size:21px}}
+
+/* ===== 大膽一點：深靛色帶＋朱紅撞色、超大標題、強烈留白對比 ===== */
+.top{background:var(--band);border-bottom:3px solid var(--vermilion);backdrop-filter:none}
+.top .brand small{color:rgba(255,255,255,.55)}
+.top .brand b{color:#fff;font-size:24px;letter-spacing:.12em}
+.top .btn{color:rgba(255,255,255,.82);border-color:rgba(255,255,255,.22);background:transparent}
+.top .btn:hover{color:#fff;border-color:#fff;background:transparent}
+.top .btn.pri{background:var(--vermilion);border-color:var(--vermilion);color:#fff}
+.top .btn.pri:hover{background:#ad3a24;border-color:#ad3a24}
+.top .btn.ghost.on{color:#fff;box-shadow:inset 0 -3px 0 var(--vermilion)}
+.top #me{color:rgba(255,255,255,.82)}
+main{padding-top:36px}
+.list-head{align-items:flex-end;margin-bottom:22px}
+.list-head h2{font-size:46px;line-height:1;letter-spacing:.06em;display:flex;align-items:flex-start;gap:12px}
+.h2n{font-family:var(--font-mono);font-size:18px;font-weight:700;color:#fff;background:var(--vermilion);padding:3px 9px;border-radius:3px;letter-spacing:0;margin-top:2px}
+.wchips{margin-bottom:10px;gap:0}
+.wchip{border-radius:0;border:0;border-bottom:2px solid var(--line);background:transparent;padding:6px 22px 10px 0;margin-right:22px}
+.wchip b{font-family:var(--font-display);font-size:34px;font-weight:900;line-height:1}
+.wchip span{font-size:13px;letter-spacing:.1em}
+.wchip:hover{border-bottom-color:var(--muted)}
+.wchip.on{background:transparent;border-bottom-color:var(--vermilion);box-shadow:none}
+.wchip.on b{color:var(--vermilion)}.wchip.on span{color:var(--text)}
+.table{border:0;border-top:2px solid var(--text);border-radius:0;background:transparent}
+.row{background:var(--surface);box-shadow:inset 4px 0 0 transparent}
+.row.w-in-row{box-shadow:inset 4px 0 0 #2f5aa8}
+.row.w-out-row{box-shadow:inset 4px 0 0 #b83a32}
+.row.hd{background:var(--bg);box-shadow:none}
+.card h2 .n{font-family:var(--font-display);font-size:30px;font-weight:900;color:var(--vermilion);letter-spacing:0;line-height:1;margin-right:4px}
+.card h2{font-size:20px;align-items:center;border-bottom:2px solid var(--text)}
+.btn.pri{background:var(--band);border-color:var(--band)}
+.side .btn.pri,.actions .btn.pri{background:var(--vermilion);border-color:var(--vermilion);color:#fff;font-weight:700;letter-spacing:.08em;min-height:44px}
+.side .btn.pri:hover,.actions .btn.pri:hover{background:#ad3a24;border-color:#ad3a24}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .table{border-top-color:var(--muted)}:root:not([data-theme="light"]) .card h2{border-bottom-color:var(--muted)}}
+:root[data-theme="dark"] .table{border-top-color:var(--muted)}:root[data-theme="dark"] .card h2{border-bottom-color:var(--muted)}
+@media (max-width:700px){
+  main{padding-top:20px}
+  .list-head h2{font-size:34px}
+  .top .brand b{font-size:19px}
+  .wchip{margin-right:16px;padding-right:12px}.wchip b{font-size:26px}
+  .card h2 .n{font-size:24px}
+  .row.w-in-row,.row.w-out-row{padding-left:16px}
+  .row>.c-dir .inl{max-width:none;margin-right:-4px}
+}
 </style>
 </head>
 <body>
