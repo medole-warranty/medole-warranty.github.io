@@ -14,17 +14,19 @@
 <meta name="apple-mobile-web-app-title" content="保固回報">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
 /* 版面概念：左側案件清單／表單，右側狀態欄；報告頁以 A4 紙張呈現，像實體服務單一樣有格線與紅色單號 */
 :root{
-  --bg:#eef0f4;
+  --bg:#f1f2f0;
   --surface:#ffffff;
-  --line:#d5d9e3;
-  --text:#151a26;
-  --muted:#5b6377;
-  --ink:#2342a0;          /* 原子筆藍：主色 */
-  --ink-soft:#e7ecfb;
+  --line:#dcdedb;
+  --text:#1b1e22;
+  --muted:#686d72;
+  --ink:#24406e;          /* 深靛藍：主色（降低飽和） */
+  --ink-soft:#e9edf3;
+  --font-display:"Noto Serif TC", "Songti TC", serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
   --stamp:#c2303a;        /* 服務單紅色單號 */
   --on-ink:#ffffff;
   --ok:#1d7a4c; --ok-bg:#e3f4ea;
@@ -36,15 +38,15 @@
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#10131b; --surface:#191d28; --line:#2c3242; --text:#e8ebf3; --muted:#9aa2b6;
-    --ink:#91a8ff; --ink-soft:#232c4a; --stamp:#ff7a82; --on-ink:#0d1020;
+    --bg:#121417; --surface:#1a1d21; --line:#2b2f35; --text:#e9eaec; --muted:#9a9fa6;
+    --ink:#9db3d9; --ink-soft:#232a35; --stamp:#ff7a82; --on-ink:#0d1020;
     --ok:#5cd39a; --ok-bg:#16322a; --warn:#f0b357; --warn-bg:#3a2c14; --bad:#ff7a82; --bad-bg:#3d1c21;
     color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#10131b; --surface:#191d28; --line:#2c3242; --text:#e8ebf3; --muted:#9aa2b6;
-  --ink:#91a8ff; --ink-soft:#232c4a; --stamp:#ff7a82; --on-ink:#0d1020;
+  --bg:#121417; --surface:#1a1d21; --line:#2b2f35; --text:#e9eaec; --muted:#9a9fa6;
+  --ink:#9db3d9; --ink-soft:#232a35; --stamp:#ff7a82; --on-ink:#0d1020;
   --ok:#5cd39a; --ok-bg:#16322a; --warn:#f0b357; --warn-bg:#3a2c14; --bad:#ff7a82; --bad-bg:#3d1c21;
   color-scheme:dark;
 }
@@ -373,6 +375,62 @@ main{max-width:1280px;margin:0 auto;padding:20px}
   .pv-wrap .pg-photo .cap{min-height:0;font-size:14px}
   .pv-wrap .pg-foot{flex-wrap:wrap}
 }
+
+/* ===== 打磨：細線、克制的圓角、一致的節奏與微互動 ===== */
+body{letter-spacing:.01em}
+.brand b,.list-head h2,.card h2,.login h2,.dlg h3{font-family:var(--font-display);font-weight:900;letter-spacing:.04em}
+.brand b{font-size:20px}
+.brand small{letter-spacing:.06em;color:var(--muted)}
+.top{border-bottom:1px solid var(--line);box-shadow:none;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:saturate(1.2) blur(8px)}
+.list-head h2{font-size:24px}
+.card{border-radius:6px;border:1px solid var(--line);box-shadow:none;padding:22px 24px}
+.card h2{font-size:17px;padding-bottom:12px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.card h2 .n{font-family:var(--font-mono);font-weight:500;color:var(--muted);font-size:12px;letter-spacing:.08em}
+.btn{border-radius:5px;min-height:36px;padding:7px 14px;border:1px solid var(--line);font-weight:500;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .1s var(--ease)}
+.btn:hover{border-color:var(--text);color:var(--text);background:var(--surface)}
+.btn:active{transform:translateY(1px)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.btn.pri:hover{background:color-mix(in srgb,var(--ink) 86%,#000);border-color:color-mix(in srgb,var(--ink) 86%,#000);filter:none;color:var(--on-ink)}
+.btn.ghost{border-color:transparent}
+.btn.ghost.on{background:transparent;color:var(--text);box-shadow:inset 0 -2px 0 var(--ink);border-radius:0}
+.btn.danger:hover{border-color:var(--bad);color:var(--bad)}
+.chip{border-radius:5px;border:1px solid var(--line);padding:7px 12px;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.chip:hover{border-color:var(--muted)}
+.chip b{font-weight:500}
+.chip.on{border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.wchip.on{background:var(--text);border-color:var(--text);box-shadow:none}
+.wchip.on b,.wchip.on span{color:var(--surface)}
+.search{border-radius:5px;border:1px solid var(--line);transition:border-color .15s var(--ease)}
+.search:focus{outline:none;border-color:var(--text)}
+.table{border-radius:6px;border:1px solid var(--line)}
+.row{transition:background-color .12s var(--ease)}
+.row.hd{background:transparent;font-size:11.5px;letter-spacing:.08em;color:var(--muted)}
+.row:not(.hd):hover{background:color-mix(in srgb,var(--ink-soft) 60%,transparent)}
+.row+.row{border-top:1px solid var(--line)}
+.pill{border-radius:3px;font-weight:500;letter-spacing:.04em;padding:2px 8px}
+.pill::before{width:5px;height:5px}
+.pill.w-in{background:#2f5aa8}.pill.w-out{background:#b83a32}
+.fld label{letter-spacing:.04em}
+.fld input,.fld select,.fld textarea{border-radius:5px;border:1px solid var(--line);transition:border-color .15s var(--ease),box-shadow .15s var(--ease)}
+.fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--text);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 12%,transparent)}
+.seg label{border-radius:5px;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.seg label:hover{border-color:var(--muted)}
+.seg label:has(input:checked){border-color:var(--text);background:var(--surface);color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
+.wseg label.w-in:has(input:checked){background:#2f5aa8;border-color:#2f5aa8;color:#fff;box-shadow:none}
+.wseg label.w-out:has(input:checked){background:#b83a32;border-color:#b83a32;color:#fff;box-shadow:none}
+.drop{border-radius:6px;border:1px dashed var(--line);transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.drop:hover,.drop.over{border-color:var(--text);color:var(--text);background:transparent}
+.ph{border-radius:5px}
+.formphoto .thumb{border-radius:5px}
+.inl{border-radius:4px}
+.inl.unset{border-style:dashed;background-color:transparent}
+.pv-wrap{border-radius:2px;box-shadow:0 0 0 1px var(--line),0 12px 32px -18px rgba(20,24,30,.28)}
+.dlg{border-radius:8px;border:1px solid var(--line);box-shadow:0 24px 60px -28px rgba(0,0,0,.45)}
+.mask{background:rgba(18,20,23,.42);backdrop-filter:blur(2px)}
+.t{border-radius:5px;font-size:13.5px;padding:9px 14px;box-shadow:0 10px 30px -16px rgba(0,0,0,.5)}
+.log li{border-left:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:700px){.card{padding:16px}.brand b{font-size:18px}.list-head h2{font-size:21px}}
 </style>
 </head>
 <body>
