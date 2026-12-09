@@ -476,6 +476,22 @@ main{padding-top:36px}
   .row.w-in-row,.row.w-out-row{padding-left:16px}
   .row>.c-dir .inl{max-width:none;margin-right:-4px}
 }
+
+/* 報告頁首右側資訊區：拉開間距、加分隔線 */
+.pg-head{gap:28px;padding-bottom:14px}
+.pg-head>div:first-child{flex:1;min-width:0}
+.pg-co{line-height:1.6;letter-spacing:.06em}
+.pg-co .pg-to{color:#8a909a}
+.pg-no{gap:0;padding-left:20px;border-left:1px solid #d3d7e0;min-width:176px}
+.pg-no>span:first-child{font-size:10.5px;letter-spacing:.14em;color:#6b7280;margin-bottom:4px}
+.pg-no .pg-src{line-height:1.15;margin-bottom:10px}
+.pg-tags{gap:8px;margin-bottom:8px}
+.pg-no .pg-dir{display:flex;align-items:baseline;gap:8px;font-size:13px;color:#141821;font-weight:500}
+.pg-no .pg-dir i{font-style:normal;font-size:10.5px;letter-spacing:.14em;color:#6b7280;font-weight:400}
+@media (max-width:700px){
+  .pv-wrap .pg-no{border-left:0;padding-left:0;min-width:0;flex-direction:column;align-items:flex-start}
+  .pv-wrap .pg-no .pg-src{margin-bottom:8px}
+}
 </style>
 </head>
 <body>

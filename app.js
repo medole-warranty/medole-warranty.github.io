@@ -553,8 +553,8 @@ function pages(r){const ph=r.photos;
   const groups=[];for(let i=0;i<ph.length;i+=4)groups.push(ph.slice(i,i+4));
   const total=1+(r.formPhoto?1:0)+groups.length;let pn=0;
   const foot=()=>`<div class="pg-foot"><span>${esc(partyLabel(r)||'未填客戶')}・${esc(productLabel(r))} ${esc(r.model)}</span><span>第 ${++pn} / ${total} 頁</span></div>`;
-  const head=t=>`<div class="pg-head"><div><div class="pg-co">${esc(CFG.fromCompany)}／${esc(CFG.branchName)}　→　${esc(CFG.toCompany)}</div><h1>${t}</h1><div class="pg-sub">登記 ${roc(r.regDate)||'—'}　服務 ${roc(r.serviceDate)||'—'}　回報 ${rocDT(r.updatedAt)||'—'}</div></div>
-    <div class="pg-no"><span>維修單來源</span><b class="pg-src">${esc(r.source||'未填')}</b><span class="pg-tags"><span class="pg-w ${wClass(r.warranty)}">${esc(r.warranty)}</span><span class="pg-tag">${esc(r.status)}</span></span>${r.direction?`<span class="pg-dir">${esc(r.direction)}</span>`:''}</div></div>`;
+  const head=t=>`<div class="pg-head"><div><div class="pg-co">${esc(CFG.fromCompany)}／${esc(CFG.branchName)}<br><span class="pg-to">→ ${esc(CFG.toCompany)}</span></div><h1>${t}</h1><div class="pg-sub">登記 ${roc(r.regDate)||'—'}　服務 ${roc(r.serviceDate)||'—'}　回報 ${rocDT(r.updatedAt)||'—'}</div></div>
+    <div class="pg-no"><span>維修單來源</span><b class="pg-src">${esc(r.source||'未填')}</b><span class="pg-tags"><span class="pg-w ${wClass(r.warranty)}">${esc(r.warranty)}</span><span class="pg-tag">${esc(r.status)}</span></span>${r.direction?`<span class="pg-dir"><i>誰協助誰</i>${esc(r.direction)}</span>`:''}</div></div>`;
   const out=[`<div class="pg">${head('保固維修回報單')}
     <table class="kv"><tbody>
       <tr><th>施工廠商／客戶</th><td>${esc(partyLabel(r))}</td><th>聯絡人／電話</th><td>${esc([r.contact,r.phone].filter(Boolean).join('　'))}</td></tr>
